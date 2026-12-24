@@ -1,0 +1,41 @@
+Isekai Portals and Multiplayer patch
+Copyright (c) 2026 ZanozaDisgord
+
+This repository is an unofficial compatibility add-on. It does not include
+the source, assemblies, or assets of the mods it patches.
+
+Third-party work this add-on depends on or ships:
+
+- RimworldMultiplayer.Api.v11.dll
+  Copyright (c) 2026 Rimworld Multiplayer contributors
+  License: MIT, see Licenses/RimworldMultiplayer.Api-MIT.txt
+  Source: https://github.com/General1337/RimworldMP-Compatibility
+
+- RimWorld Multiplayer
+  Author: General1337
+  https://steamcommunity.com/sharedfiles/filedetails/?id=3825809806
+  The Multiplayer mod itself is not part of this repository.
+
+- ISEKAI DUNGEONS ADD-ON - Isekai RPG Leveling
+  Author: Poupun / Jelly Creative
+  https://steamcommunity.com/sharedfiles/filedetails/?id=3813394602
+  Public source snapshot: https://github.com/Poupun/IsekaiDungeons
+  That mod is not licensed under this repository's MIT license.
+
+- ISEKAI RPG LEVELING
+  Author: Jelly Creative / POUPUN
+  https://steamcommunity.com/sharedfiles/filedetails/?id=3657580708
+  Required by Isekai Dungeons. This add-on does not modify or redistribute it.
+
+- Harmony
+  Author: Andreas Pardeike
+  License: MIT
+  https://github.com/pardeike/Harmony
+  https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077
+
+- RimWorld
+  Copyright Ludeon Studios. This add-on is unofficial and is not endorsed by Ludeon.
+
+Build-only references, not shipped in this repository:
+- Krafs.Rimworld.Ref
+- Lib.Harmony.Ref

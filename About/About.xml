@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Патч Isekai Portals и Multiplayer</name>
+  <author>ZanozaDisgord</author>
+  <packageId>isekaidungeons.multiplayer</packageId>
+  <modVersion>10</modVersion>
+  <url>https://github.com/ZanozaDisgord/IsekaiPortalsMultiplayer</url>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <modDependencies>
+    <li>
+      <packageId>brrainz.harmony</packageId>
+      <displayName>Harmony</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl>
+    </li>
+    <li>
+      <packageId>Poupun.IsekaiDungeonsAddon</packageId>
+      <displayName>ISEKAI DUNGEONS ADD-ON - Isekai RPG Leveling</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/3813394602</steamWorkshopUrl>
+    </li>
+    <li>
+      <packageId>rimworld.multiplayer</packageId>
+      <displayName>Rimworld Multiplayer</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/3825809806</steamWorkshopUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>brrainz.harmony</li>
+    <li>JellyCreative.IsekaiLeveling</li>
+    <li>Poupun.IsekaiDungeonsAddon</li>
+    <li>rimworld.multiplayer</li>
+  </loadAfter>
+  <description>Неофициальный патч совместимости ZanozaDisgord для ISEKAI DUNGEONS ADD-ON (Poupun / Jelly Creative) и Rimworld Multiplayer (General1337). Isekai RPG Leveling — Jelly Creative / POUPUN. Harmony — Andreas Pardeike. Имя мода и packageId не меняются между обновлениями: новую сборку ставьте поверх старой папки. Ставьте хосту и каждому игроку, после Isekai Dungeons и Rimworld Multiplayer. Исходники: https://github.com/ZanozaDisgord/IsekaiPortalsMultiplayer</description>
+</ModMetaData>
