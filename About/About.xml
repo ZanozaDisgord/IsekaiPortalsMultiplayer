@@ -3,7 +3,7 @@
   <name>Патч Isekai Portals и Multiplayer</name>
   <author>ZanozaDisgord</author>
   <packageId>isekaidungeons.multiplayer</packageId>
-  <modVersion>10</modVersion>
+  <modVersion>11</modVersion>
   <url>https://github.com/ZanozaDisgord/IsekaiPortalsMultiplayer</url>
   <supportedVersions>
     <li>1.7</li>

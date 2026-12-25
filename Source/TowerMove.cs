@@ -84,7 +84,7 @@ internal static class TowerMove
         }
     }
 
-    internal static bool IsDungeonFloor(Map? map) => Bind.IsTowerOrDeepFloor(map);
+    internal static bool IsDungeonFloor(Map? map) => Bind.IsPocketFloor(map);
 
     static bool InSeparateColony() => Multiplayer.InSession &&
         Multiplayer.Player(Multiplayer.CurrentPlayer) is { Colony: > 0, IsSpectator: false };
@@ -181,10 +181,6 @@ internal static class TowerMove
             else
                 ShowReply("Не удалось отправить приказ хосту.");
         }
-        else
-        {
-            Log.Message(Bind.Log + $"Tower walk v10 sent slot={Multiplayer.LocalPlayer} map={map.uniqueID} pawns={ids} cell={cell.x},{cell.z} queue={queue}");
-        }
     }
 
     static void DispatchWalk(List<Pawn> pawns, Map map, IntVec3 cell)
@@ -222,7 +218,7 @@ internal static class TowerMove
         }
         if (Bind.IsPocketFloor(map))
         {
-            if (reform && IsDungeonFloor(map))
+            if (reform && Bind.IsTowerOrDeepFloor(map))
             {
                 if (!Multiplayer.IsHost)
                 {
@@ -411,14 +407,12 @@ internal static class TowerMove
         awaitingReplyUntil = UnityEngine.Time.realtimeSinceStartup + 5;
         if (!Multiplayer.SendInput(InputChannel, $"{map.uniqueID},{pawn.thingIDNumber},{cell.x},{cell.z}"))
             ShowReply("Не удалось отправить приказ хосту.");
-        else
-            Log.Message(Bind.Log + $"Tower walk v10 sent slot={Multiplayer.LocalPlayer} map={map.uniqueID} pawn={pawn.thingIDNumber} cell={cell.x},{cell.z}");
     }
 
     static void ShowReply(string message)
     {
         awaitingReplyUntil = 0;
-        Messages.Message("Башня v10 · " + message, MessageTypeDefOf.NeutralEvent, false);
+        Messages.Message("Isekai · " + message, MessageTypeDefOf.NeutralEvent, false);
     }
 
     static void ReceiveInput(int slot, string payload)
@@ -442,7 +436,6 @@ internal static class TowerMove
                     ids.Add(id);
             }
             if (ids.Count == 0) return;
-            Log.Message(Bind.Log + $"Tower walk v10 received slot={slot} map={mapId} pawns={parts[4]} cell={x},{z} queue={q != 0}");
             HandleMultiMove(slot, ids.ToArray(), mapId, x, z, q != 0, manual: false);
             return;
         }
@@ -452,7 +445,6 @@ internal static class TowerMove
         if ((!click && fields.Length != 4) || !int.TryParse(fields[0], out int legacyMapId)
             || !int.TryParse(fields[1], out int pawnId) || !int.TryParse(fields[2], out int lx)
             || !int.TryParse(fields[3], out int lz)) return;
-        Log.Message(Bind.Log + $"Tower walk v10 received slot={slot} map={legacyMapId} pawn={pawnId} cell={lx},{lz} click={click}");
         HandleMultiMove(slot, new[] { pawnId }, legacyMapId, lx, lz, queue: false, manual: !click);
     }
 
@@ -472,14 +464,15 @@ internal static class TowerMove
             foreach (int pawnId in pawnIds)
             {
                 var pawn = map?.mapPawns.AllPawnsSpawned.FirstOrDefault(p => p.thingIDNumber == pawnId);
-                if (pawn == null || !IsDungeonFloor(pawn.Map))
+                // Only stairs can redirect an order to a different floor.
+                if (pawn == null && pawnIds.Length == 1 && (map == null || Bind.IsTowerOrDeepFloor(map)))
                 {
-                    pawn = Find.Maps.Where(IsDungeonFloor).SelectMany(candidate => candidate.mapPawns.AllPawnsSpawned)
+                    pawn = Find.Maps.Where(Bind.IsTowerOrDeepFloor)
+                        .SelectMany(candidate => candidate.mapPawns.AllPawnsSpawned)
                         .FirstOrDefault(candidate => candidate.thingIDNumber == pawnId);
                     if (pawn != null)
                     {
                         map = pawn.Map;
-                        Log.Message(Bind.Log + $"Tower walk v10 remapped pawn={pawnId} from map={mapId} to map={map!.uniqueID}");
                     }
                 }
                 if (pawn != null && OwnsPawn(pawn, slot))
@@ -488,7 +481,7 @@ internal static class TowerMove
 
             if (map == null || !IsDungeonFloor(map))
             {
-                error = "Хост не нашёл этаж башни.";
+                error = "Хост не нашёл карту подземелья.";
             }
             else if (resolved.Count == 0)
             {
@@ -578,21 +571,21 @@ internal static class TowerMove
         if (!OwnsPawn(pawn, slot)) return "Хост не подтвердил принадлежность пешки твоей колонии.";
 
         using var colony = Multiplayer.ColonyScope(pawn.Faction);
-        if (pawn.jobs == null || pawn.drafter == null || pawn.Downed || pawn.InMentalState
-            || !pawn.IsColonistPlayerControlled)
+        if (pawn.jobs == null || pawn.drafter == null || pawn.Dead || pawn.Downed || pawn.InMentalState)
             return "Пешка сейчас не может принимать приказы.";
         if (!pawn.Drafted) return "Сначала мобилизуй пешку.";
+        // Modded animals can be drafted without ever counting as colonists.
+        if (!pawn.IsColonistPlayerControlled &&
+            !(pawn.RaceProps.Animal && pawn.Faction?.IsPlayer == true && pawn.HostFaction == null))
+            return "Пешка не является управляемым колонистом или животным колонии.";
         PrepareFloor(map, pawn);
         if (!CanEnter(pawn, map, destination))
             return "Хост не нашёл путь к клетке.";
         if (pawn.Position == destination) return "Пешка уже на месте.";
-        if (!CanWalkTo(pawn, map, destination))
-            Log.Message(Bind.Log + $"Tower walk v10 path pending slot={slot} map={map.uniqueID} pawn={pawn.thingIDNumber} from={pawn.Position.x},{pawn.Position.z} cell={destination.x},{destination.z} fog={destination.Fogged(map)} stand={destination.Standable(map)}");
         var job = JobMaker.MakeJob(JobDefOf.Goto, destination);
         job.playerForced = true;
         if (!pawn.jobs.TryTakeOrderedJob(job, JobTag.DraftedOrder, queue))
             return "Игра отклонила задание идти.";
-        Log.Message(Bind.Log + $"Tower walk v10 accepted slot={slot} map={map.uniqueID} pawn={pawn.thingIDNumber} cell={destination.x},{destination.z}");
         return null;
     }
 }

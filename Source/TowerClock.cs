@@ -7,20 +7,18 @@ namespace IsekaiDungeonsMultiplayer;
 
 internal static class TowerClock
 {
-    static Type? towerParent;
-    static Type? multiParent;
+    static Type? dungeonParent;
 
     internal static void Install(Harmony harmony)
     {
         try
         {
-            towerParent = Bind.Type("IsekaiDungeons.TowerFloorMapParent");
-            multiParent = Bind.Type("IsekaiDungeons.MultiFloorMapParent");
+            dungeonParent = Bind.Type("IsekaiDungeons.DungeonMapParent");
             var clocks = Bind.Type("ColonyTogether.ColonyClocks");
             var clock = Bind.Type("ColonyTogether.MapClock");
-            if (towerParent == null || clocks == null || clock == null)
+            if (dungeonParent == null || clocks == null || clock == null)
             {
-                Bind.WarnMissing("TowerFloorMapParent / ColonyClocks / MapClock");
+                Bind.WarnMissing("DungeonMapParent / ColonyClocks / MapClock");
                 return;
             }
 
@@ -59,12 +57,13 @@ internal static class TowerClock
     {
         if (!map.IsPocketMap) return false;
         var parent = map.PocketMapParent;
-        bool isTowerOrDeep = towerParent?.IsInstanceOfType(parent) == true
-            || multiParent?.IsInstanceOfType(parent) == true;
-        if (parent == null || parent.sourceMap != null || !isTowerOrDeep)
+        // A gate always sets sourceMap. Keep that link for travel, but allow
+        // MapReady to register the dungeon's own tick lists in async mode.
+        if (parent == null || (parent.GetType() != dungeonParent &&
+            (parent.sourceMap != null || !Bind.IsTowerOrDeepFloor(map))))
             return true;
 
-        Log.Message(Bind.Log + $"Tower v10 async clock requested for map={map.uniqueID}.");
+        Log.Message(Bind.Log + $"Isekai async clock requested for map={map.uniqueID} parent={parent.ID}.");
         return false;
     }
 }

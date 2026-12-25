@@ -15,7 +15,13 @@ public sealed class DungeonSession : GameComponent
         TowerMove.OnGUI();
     }
 
-    public override void GameComponentTick() => Treasure.TickHost();
+    public override void FinalizeInit() => PocketRepair.AfterLoad();
+
+    public override void GameComponentTick()
+    {
+        PocketRepair.RepairLive();
+        Treasure.TickHost();
+    }
 
     sealed class MoveCheck(Pawn pawn, Map map, IntVec3 target, bool manual)
     {
@@ -62,6 +68,7 @@ public sealed class DungeonSession : GameComponent
     public override void GameComponentUpdate()
     {
         Travel.TickPendingJump();
+        PocketRepair.RepairLive();
         if (checks.Count == 0) return;
         if (!Multiplayer.InSession || !Multiplayer.IsHost)
         {

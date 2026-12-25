@@ -35,6 +35,7 @@ public static class Startup
         try
         {
             TowerClock.Install(harmony);
+            PocketRepair.Install(harmony);
             RegisterActions();
             RegisterLocalState();
             RegisterWindows();

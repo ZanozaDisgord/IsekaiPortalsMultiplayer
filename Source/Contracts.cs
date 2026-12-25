@@ -157,11 +157,7 @@ internal static class Contracts
         if (pawns.Count == 0)
         {
             if (things is { Count: > 0 })
-            {
-                Log.Warning(Bind.Log + things.Count + " recovered item(s) had no living pawn to carry them out of the tower.");
-                Messages.Message("IsekaiDungeons.Tower.NothingWalkedOut".Translate(),
-                    MessageTypeDefOf.NegativeEvent, historical: true);
-            }
+                DropRecoveredThings(things, tile);
             return false;
         }
 
@@ -222,6 +218,65 @@ internal static class Contracts
             }
         }
         return false;
+    }
+
+    // The last colonist died on the floor. Isekai collects the corpse and gear,
+    // then drops them because nobody living is left to form a caravan.
+    static void DropRecoveredThings(List<Thing> things, PlanetTile tile)
+    {
+        Map? home = null;
+        Faction? colony = null;
+        foreach (var thing in things)
+        {
+            if (thing is Corpse { InnerPawn.Faction: { IsPlayer: true } faction })
+            {
+                colony = faction;
+                break;
+            }
+        }
+        if (colony != null)
+        {
+            foreach (var map in Find.Maps)
+            {
+                if (!map.IsPlayerHome) continue;
+                if (map.mapPawns.AllPawns.Any(p => p.Faction == colony))
+                {
+                    home = map;
+                    break;
+                }
+            }
+        }
+        home ??= Find.AnyPlayerHomeMap;
+        if (home == null)
+        {
+            KeepCorpses(things);
+            Log.Warning(Bind.Log + things.Count + " recovered item(s) had no living pawn and no colony map to return to.");
+            return;
+        }
+
+        IntVec3 cell = DropCellFinder.TradeDropSpot(home);
+        int placed = 0;
+        foreach (var thing in things)
+        {
+            if (thing == null || thing.Destroyed) continue;
+            if (thing.Spawned) thing.DeSpawn();
+            if (GenPlace.TryPlaceThing(thing, cell, home, ThingPlaceMode.Near))
+                placed++;
+            else if (thing is Corpse { InnerPawn: { } inner } && !inner.IsWorldPawn())
+                Find.WorldPawns.PassToWorld(inner);
+        }
+        Log.Message(Bind.Log + placed + " recovered item(s) returned to " + home + " after the floor closed with no living pawn.");
+        Messages.Message("IsekaiDungeons.Tower.NothingWalkedOut".Translate(),
+            new TargetInfo(cell, home), MessageTypeDefOf.NegativeEvent, historical: true);
+    }
+
+    static void KeepCorpses(List<Thing> things)
+    {
+        foreach (var thing in things)
+        {
+            if (thing is Corpse { InnerPawn: { } inner } && !inner.IsWorldPawn())
+                Find.WorldPawns.PassToWorld(inner);
+        }
     }
 
     static void PayGuild(int amount, object? lookTarget)

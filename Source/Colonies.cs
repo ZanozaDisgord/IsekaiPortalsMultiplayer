@@ -57,7 +57,7 @@ internal static class Colonies
 
     internal static bool HostileToAnyColony(Faction? faction)
     {
-        if (faction == null) return false;
+        if (faction == null || ProtectedColonyFaction(faction)) return false;
         if (!Separate) return faction.HostileTo(Faction.OfPlayer);
         foreach (var colony in PlayerColonies())
         {
@@ -66,6 +66,27 @@ internal static class Colonies
         }
         return false;
     }
+
+    // Player colonies and factions allied with any of them are not dungeon prey.
+    // A shared hostile list otherwise marks an ally as an enemy whenever that
+    // ally is at war with a different player colony.
+    internal static bool ProtectedColonyFaction(Faction? faction)
+    {
+        if (faction == null) return false;
+        if (IsPlayerColony(faction)) return true;
+        if (!Separate)
+            return Faction.OfPlayer != null && faction.RelationKindWith(Faction.OfPlayer) == FactionRelationKind.Ally;
+        foreach (var colony in PlayerColonies())
+        {
+            if (faction.RelationKindWith(colony) == FactionRelationKind.Ally
+                || colony.RelationKindWith(faction) == FactionRelationKind.Ally)
+                return true;
+        }
+        return false;
+    }
+
+    internal static bool ProtectedFromAutofarm(Pawn? pawn) =>
+        pawn != null && ProtectedColonyFaction(pawn.Faction);
 
     internal static bool PrisonerOfAnyColony(Pawn? pawn)
     {
@@ -123,7 +144,15 @@ internal static class Colonies
         foreach (var colony in PlayerColonies())
         {
             foreach (var target in cache.TargetsHostileToFaction(colony))
+            {
+                // Keep dungeon mobs, including manhunters hostile to a colony.
+                // Drop colony pawns, colony animals, and allied pawns so the
+                // nearest remaining target is an actual portal enemy.
+                if (target == null) continue;
+                if (target.Thing is Pawn pawn && ProtectedFromAutofarm(pawn))
+                    continue;
                 set.Add(target);
+            }
         }
         return set;
     }
@@ -197,7 +226,91 @@ internal static class Colonies
                 }
             }
         }
+        var held = Bind.Method("IsekaiDungeons.TowerFloors", "HeldByPlayer");
+        if (held != null)
+            harmony.Patch(held, postfix: new HarmonyMethod(typeof(Colonies), nameof(HeldByAnyColony)));
+        else
+            Bind.WarnMissing("TowerFloors.HeldByPlayer");
+        var abandoned = Bind.Method("IsekaiDungeons.TowerFloors", "PollAbandoned");
+        if (abandoned != null)
+            harmony.Patch(abandoned, transpiler: new HarmonyMethod(typeof(Colonies), nameof(UseWorldClock)));
+        else
+            Bind.WarnMissing("TowerFloors.PollAbandoned");
+        PatchAutofarmFinder(harmony, "NearestHostile");
+        PatchAutofarmFinder(harmony, "NearestPutDownTarget");
+        PatchAutofarmFinder(harmony, "NearestHiddenCreature");
+        var engage = Bind.Method("IsekaiDungeons.DungeonAutopilot", "Engage");
+        if (engage != null)
+            harmony.Patch(engage, prefix: new HarmonyMethod(typeof(Colonies), nameof(BlockColonyAttack)));
+        else
+            Bind.WarnMissing("DungeonAutopilot.Engage");
         Log.Message(Bind.Log + "Separate-colony checks installed on " + patched + " dungeon methods.");
+    }
+
+    // ColonyTogether swaps TickManager.TicksGame between the world clock and a
+    // floor clock. PollAbandoned stores the first empty tick and later subtracts
+    // whatever clock is current, so a floor with a dead colonist closes at once.
+    static IEnumerable<CodeInstruction> UseWorldClock(IEnumerable<CodeInstruction> source)
+    {
+        var ticksGame = AccessTools.PropertyGetter(typeof(TickManager), nameof(TickManager.TicksGame));
+        var world = AccessTools.Method(typeof(Colonies), nameof(WorldGameTicks));
+        foreach (var instruction in source)
+        {
+            if (instruction.Calls(ticksGame))
+                yield return new CodeInstruction(OpCodes.Call, world).MoveLabelsFrom(instruction).MoveBlocksFrom(instruction);
+            else
+                yield return instruction;
+        }
+    }
+
+    internal static int WorldGameTicks()
+    {
+        try
+        {
+            var prop = AccessTools.Property(Bind.Type("ColonyTogether.ColonyClocks"), "WorldNow");
+            if (prop?.GetValue(null) is int ticks)
+                return ticks;
+        }
+        catch (Exception e)
+        {
+            Log.Warning(Bind.Log + "World clock read failed: " + e.Message);
+        }
+        return Find.TickManager.TicksAbs;
+    }
+
+    static void PatchAutofarmFinder(Harmony harmony, string method)
+    {
+        var found = Bind.Method("IsekaiDungeons.DungeonAutopilot", method);
+        if (found != null)
+            harmony.Patch(found, postfix: new HarmonyMethod(typeof(Colonies), nameof(RejectProtectedTarget)));
+        else
+            Bind.WarnMissing("DungeonAutopilot." + method);
+    }
+
+    static void RejectProtectedTarget(Pawn pawn, ref Pawn __result)
+    {
+        if (__result == null) return;
+        if (__result == pawn || ProtectedFromAutofarm(__result))
+            __result = null!;
+    }
+
+    // Put-down still has to hit neutral and downed dungeon mobs. Only colony
+    // pawns, their animals, and allied pawns are refused.
+    static bool BlockColonyAttack(Pawn pawn, Pawn target) =>
+        pawn != null && target != null && target != pawn && !ProtectedFromAutofarm(target);
+
+    // A floor with a living colony pawn must not be retired as abandoned.
+    static void HeldByAnyColony(Map map, ref bool __result)
+    {
+        if (__result || map?.mapPawns == null) return;
+        foreach (var pawn in map.mapPawns.AllPawnsSpawned)
+        {
+            if (pawn is { Dead: false } && IsPlayerColony(pawn.Faction))
+            {
+                __result = true;
+                return;
+            }
+        }
     }
 
     static bool TouchesColonyApi(List<CodeInstruction> body) =>
