@@ -271,7 +271,7 @@ internal static class Travel
             pendingX = x;
             pendingZ = z;
             pendingWorldCaravanId = -1;
-            pendingDeadline = Time.realtimeSinceStartup + 6f;
+            pendingDeadline = Time.realtimeSinceStartup + 45f;
             return;
         }
         pendingMapId = -1;

@@ -43,6 +43,48 @@ internal static class Movement
         PatchTowerExit(harmony);
         PatchTowerExitLeave(harmony);
         PatchBuildingMenusAndGizmos(harmony);
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(Pawn), nameof(Pawn.GetGizmos)),
+            postfix: new HarmonyMethod(typeof(Movement), nameof(PawnExitGizmo)));
+    }
+
+    static readonly Dictionary<int, (int slot, int pawn)> requested = new();
+    internal static void ResetExitRequests() => requested.Clear();
+
+    static bool CanRequestExit(Pawn pawn) =>
+        Multiplayer.InSession && !Multiplayer.IsHost && pawn.Spawned && !pawn.Dead &&
+        pawn.Map == Find.CurrentMap && Bind.IsPocketFloor(pawn.Map) &&
+        TowerMove.OwnsPawn(pawn, Multiplayer.LocalPlayer);
+
+    static void AskExit(Pawn pawn)
+    {
+        if (!CanRequestExit(pawn)) return;
+        SendFloorCommand("findexit", pawn.Map.uniqueID, 0, pawn.thingIDNumber);
+    }
+
+    static IEnumerable<Gizmo> PawnExitGizmo(IEnumerable<Gizmo> values, Pawn __instance)
+    {
+        foreach (var item in values) yield return item;
+        if (!CanRequestExit(__instance)) yield break;
+        if (!Bind.IsTowerOrDeepFloor(__instance.Map) && __instance.Map.Parent != null &&
+            !__instance.Map.listerThings.AllThings.Any(t => towerExitType?.IsInstanceOfType(t) == true)) yield break;
+        yield return new Command_Action
+        {
+            defaultLabel = "Покинуть башню",
+            defaultDesc = "Подойти к выходу с этажа. Хост проверит путь. Ctrl+Shift+E",
+            icon = DefDatabase<ThingDef>.GetNamedSilentFail("IsekaiDungeons_TowerExit")?.uiIcon ?? BaseContent.BadTex,
+            action = new LocalTrigger("pawnexit:" + __instance.thingIDNumber, () => AskExit(__instance)).Invoke
+        };
+    }
+
+    internal static void GuestExitKey()
+    {
+        var e = UnityEngine.Event.current;
+        if (e == null || e.type != UnityEngine.EventType.KeyDown || !e.control || !e.shift ||
+            e.keyCode != UnityEngine.KeyCode.E || !Multiplayer.InSession || Multiplayer.IsHost ||
+            WorldRendererUtility.WorldSelected || Find.Selector.SingleSelectedThing is not Pawn pawn ||
+            !CanRequestExit(pawn)) return;
+        e.Use();
+        AskExit(pawn);
     }
 
     private static void PatchTowerExitLeave(Harmony harmony)
@@ -69,7 +111,14 @@ internal static class Movement
         Map? here = __instance?.Map;
         if (here == null) return false;
 
-        RetireFloorToWorld(here, Multiplayer.CurrentPlayer);
+        int slot = Multiplayer.CurrentPlayer;
+        if (requested.Remove(__instance!.thingIDNumber, out var request))
+        {
+            var pawn = here.mapPawns.AllPawnsSpawned.FirstOrDefault(p => p.thingIDNumber == request.pawn);
+            if (pawn != null && pawn.Position.AdjacentTo8WayOrInside(__instance) && TowerMove.OwnsPawn(pawn, request.slot))
+                slot = request.slot;
+        }
+        RetireFloorToWorld(here, slot);
         return false;
     }
 
@@ -270,7 +319,7 @@ internal static class Movement
     }
 
     private static void ShowNotice(string text) =>
-        Messages.Message("Башня v10 · " + text, MessageTypeDefOf.NeutralEvent, false);
+        Messages.Message("Башня · " + text, MessageTypeDefOf.NeutralEvent, false);
 
     private static void Reply(int slot, string text)
     {
@@ -332,6 +381,27 @@ internal static class Movement
                 Reply(slot, "Хост не нашёл пешку твоей колонии на этаже.");
                 return;
             }
+            if (verb == "findexit")
+            {
+                if (pawn.Dead || pawn.Downed || pawn.InMentalState || pawn.jobs == null || pawn.Faction?.def.isPlayer != true)
+                {
+                    Reply(slot, "Пешка сейчас не может идти к выходу.");
+                    return;
+                }
+                using var scope = Multiplayer.ColonyScope(pawn.Faction);
+                using var clock = TowerMove.EnterFloor(map);
+                TowerMove.PrepareFloor(map, pawn);
+                building = map.listerThings.AllThings.OfType<Building>()
+                    .Where(b => towerExitType?.IsInstanceOfType(b) == true && b.Spawned &&
+                        !b.Position.Fogged(map) && pawn.CanReach(b, PathEndMode.Touch, Danger.Deadly))
+                    .OrderBy(b => b.Position.DistanceToSquared(pawn.Position)).FirstOrDefault();
+                if (building == null || pendingLeaver == null)
+                {
+                    Reply(slot, "На этаже нет открытого доступного выхода.");
+                    return;
+                }
+                verb = "exitwalk";
+            }
             if (building == null || building.Map != map)
             {
                 Reply(slot, "Хост не нашёл выход или лестницу на этаже.");
@@ -343,9 +413,17 @@ internal static class Movement
             {
                 if (verb == "exitwalk" && towerExitType?.IsInstanceOfType(building) == true && pendingLeaver != null)
                 {
-                    var pending = (Pawn?)pendingLeaver.GetValue(building);
+                    if (pendingLeaver.GetValue(building) is Pawn busy && busy != pawn && busy.Spawned && busy.Map == map)
+                    {
+                        Reply(slot, "К выходу уже идёт другая пешка.");
+                        return;
+                    }
+                    Pawn? pending = null;
                     OrderApproach(building, pawn, ref pending);
+                    if (pending == null) { Reply(slot, "Не удалось проложить путь к выходу."); return; }
                     pendingLeaver.SetValue(building, pending);
+                    requested[building.thingIDNumber] = (slot, pawn.thingIDNumber);
+                    Reply(slot, "Хост принял приказ выхода.");
                 }
                 else if (verb == "climbwalk" && towerStairType?.IsInstanceOfType(building) == true)
                 {
@@ -598,7 +676,7 @@ internal static class Movement
             chosenReachable = reachable;
         }
 
-        if (destination.IsValid)
+        if (destination.IsValid && chosenReachable)
         {
             var job = JobMaker.MakeJob(JobDefOf.Goto, destination);
             job.playerForced = true;

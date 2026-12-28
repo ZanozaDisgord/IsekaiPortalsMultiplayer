@@ -277,6 +277,7 @@ public sealed class Expeditions : GameComponent
         current.invited = 0;
         current.mapId = __1?.uniqueID ?? -1;
         if (__1 == null) current.guest = -1;
+        RanchPrune.Prune();
         SyncState();
     }
 

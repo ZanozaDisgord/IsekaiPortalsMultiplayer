@@ -6,20 +6,25 @@ namespace IsekaiDungeonsMultiplayer;
 
 public sealed class DungeonSession : GameComponent
 {
-    public DungeonSession(Game game) { }
+    public DungeonSession(Game game) { Movement.ResetExitRequests(); }
 
     public override void GameComponentOnGUI()
     {
+        Movement.GuestExitKey();
         Travel.RecoverLostMap();
         TowerParty.Draw();
         TowerMove.OnGUI();
     }
 
-    public override void FinalizeInit() => PocketRepair.AfterLoad();
+    public override void FinalizeInit()
+    {
+        PocketRepair.AfterLoad();
+        RanchPrune.Prune();
+    }
 
     public override void GameComponentTick()
     {
-        PocketRepair.RepairLive();
+        RanchPrune.PruneIfChanged();
         Treasure.TickHost();
     }
 
@@ -64,11 +69,18 @@ public sealed class DungeonSession : GameComponent
 
     internal void CancelCheck(int slot) => checks.Remove(slot);
 
+    long nextPocketRepair;
+
     // Poll in real time so a stopped map clock cannot suppress its own diagnostic.
     public override void GameComponentUpdate()
     {
         Travel.TickPendingJump();
-        PocketRepair.RepairLive();
+        if (Current.ProgramState == ProgramState.Playing && Scribe.mode == LoadSaveMode.Inactive &&
+            Find.World?.worldObjects != null && Environment.TickCount64 >= nextPocketRepair)
+        {
+            nextPocketRepair = Environment.TickCount64 + 250;
+            PocketRepair.RepairLive();
+        }
         if (checks.Count == 0) return;
         if (!Multiplayer.InSession || !Multiplayer.IsHost)
         {

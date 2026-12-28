@@ -3,7 +3,7 @@
   <name>Патч Isekai Portals и Multiplayer</name>
   <author>ZanozaDisgord</author>
   <packageId>isekaidungeons.multiplayer</packageId>
-  <modVersion>11</modVersion>
+  <modVersion>14</modVersion>
   <url>https://github.com/ZanozaDisgord/IsekaiPortalsMultiplayer</url>
   <supportedVersions>
     <li>1.7</li>
@@ -33,3 +33,4 @@
   </loadAfter>
   <description>Неофициальный патч совместимости ZanozaDisgord для ISEKAI DUNGEONS ADD-ON (Poupun / Jelly Creative) и Rimworld Multiplayer (General1337). Isekai RPG Leveling — Jelly Creative / POUPUN. Harmony — Andreas Pardeike. Имя мода и packageId не меняются между обновлениями: новую сборку ставьте поверх старой папки. Ставьте хосту и каждому игроку, после Isekai Dungeons и Rimworld Multiplayer. Исходники: https://github.com/ZanozaDisgord/IsekaiPortalsMultiplayer</description>
 </ModMetaData>
+

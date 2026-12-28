@@ -29,7 +29,21 @@ internal static class TowerClock
                 return;
             }
 
-            harmony.Patch(ready, transpiler: new HarmonyMethod(typeof(TowerClock), nameof(UseTowerClock)));
+            var lookup = AccessTools.DeclaredMethod(clocks, "Of", new[] { typeof(Map) });
+            if (lookup == null || !lookup.IsStatic || lookup.ReturnType != clock)
+            {
+                Bind.WarnMissing("ColonyClocks.Of(Map)");
+                return;
+            }
+            // Registration, tick dispatch and Entering(map) must use the same clock.
+            var patch = new HarmonyMethod(typeof(TowerClock), nameof(UseTowerClock));
+            harmony.Patch(ready, transpiler: patch);
+            try { harmony.Patch(lookup, transpiler: patch); }
+            catch
+            {
+                harmony.Unpatch(ready, HarmonyPatchType.Transpiler, harmony.Id);
+                throw;
+            }
             Log.Message(Bind.Log + "Tower v10 async clock hook installed.");
         }
         catch (Exception exception)
@@ -38,16 +52,17 @@ internal static class TowerClock
         }
     }
 
-    // Only change the clock creation gate. MapReady still checks host/async mode,
+    // Change the pocket check in MapReady and Of(Map). MapReady still checks host/async mode,
     // preserves loaded ticks and transfers registered things to its own tick lists.
     static IEnumerable<CodeInstruction> UseTowerClock(IEnumerable<CodeInstruction> instructions)
     {
         var code = instructions.ToList();
         var getter = AccessTools.PropertyGetter(typeof(Map), nameof(Map.IsPocketMap));
         var reads = code.Where(i => i.Calls(getter)).ToArray();
-        if (reads.Length != 1)
-            throw new InvalidOperationException("Unexpected MapReady pocket-map check count: " + reads.Length);
+        if (reads.Length == 0)
+            throw new InvalidOperationException("Unexpected clock pocket-map check count: " + reads.Length);
 
+        // Of also checks the source map. Leave that second check untouched.
         reads[0].opcode = OpCodes.Call;
         reads[0].operand = AccessTools.Method(typeof(TowerClock), nameof(UseParentClock));
         return code;
@@ -56,14 +71,6 @@ internal static class TowerClock
     static bool UseParentClock(Map map)
     {
         if (!map.IsPocketMap) return false;
-        var parent = map.PocketMapParent;
-        // A gate always sets sourceMap. Keep that link for travel, but allow
-        // MapReady to register the dungeon's own tick lists in async mode.
-        if (parent == null || (parent.GetType() != dungeonParent &&
-            (parent.sourceMap != null || !Bind.IsTowerOrDeepFloor(map))))
-            return true;
-
-        Log.Message(Bind.Log + $"Isekai async clock requested for map={map.uniqueID} parent={parent.ID}.");
-        return false;
+        return !Bind.IsPocketFloor(map);
     }
 }

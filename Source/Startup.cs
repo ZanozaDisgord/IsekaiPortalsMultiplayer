@@ -36,6 +36,8 @@ public static class Startup
         {
             TowerClock.Install(harmony);
             PocketRepair.Install(harmony);
+            DungeonUnload.Install(harmony);
+            RanchPrune.Install(harmony);
             RegisterActions();
             RegisterLocalState();
             RegisterWindows();

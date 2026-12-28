@@ -33,7 +33,9 @@ internal static class Bind
     {
         if (IsTowerOrDeepFloor(map)) return true;
         dungeonMapParent ??= Type("IsekaiDungeons.DungeonMapParent");
-        return dungeonMapParent?.IsInstanceOfType(map?.Parent) == true;
+        if (dungeonMapParent?.IsInstanceOfType(map?.Parent) == true) return true;
+        // The join snapshot can have a null or temporary parent until FinalizeInit.
+        return map is { IsPocketMap: true } && PocketRepair.HasDungeonComponent(map);
     }
 
     internal static MethodInfo? Method(string type, string method, params Type[] args)

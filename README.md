@@ -1,5 +1,7 @@
 # Патч Isekai Portals и Multiplayer
 
+[Выход из башни, восстановление этажей и проверки на копии №47](docs/tower-v14.md)
+
 Открытый исходный код неофициального патча совместимости для RimWorld 1.7.
 
 Патч нужен, чтобы **ISEKAI DUNGEONS ADD-ON** работал в **Rimworld Multiplayer** на RimWorld 1.7. Имя мода постоянное: при обновлении замените файлы в той же папке `Mods`. Хост считает добычу, двигает отряды башни и глубоких подземелий, открывает рулетку сундуков индивидуально для того игрока, чья пешка открыла сундук (без паузы для остальных), и оставляет камеру и титульную карточку на стороне каждого игрока.
@@ -24,6 +26,7 @@
 
 ## Зависимости
 
+
 Порядок загрузки:
 
 1. Harmony
@@ -46,7 +49,17 @@ NuGet подтянет ссылки RimWorld 1.7 и Harmony. DLL появитс�
 
 ## Установка
 
-Склонируйте репозиторий или скачайте архив и положите папку в `Mods` RimWorld. Папка называется `IsekaiPortalsMultiplayer`. При следующем обновлении замените эту папку новой сборкой с тем же именем. В списке модов включите патч после Isekai Dungeons и Rimworld Multiplayer. Включите отдельные колонии и асинхронное время.
+Склонируйте репозиторий, выполните сборку и положите папку в `Mods` RimWorld. Папка называется `IsekaiPortalsMultiplayer`. При следующем обновлении замените эту папку новой сборкой с тем же именем. В списке модов включите патч после Isekai Dungeons и Rimworld Multiplayer. Включите отдельные колонии и асинхронное время.
+
+## v13
+
+Перед сохранением настроек загона патч снимает разделы закрытых карт. Иначе второй живой этаж башни упирает список ColonyTogether в 1024 раздела, снимок входа падает и гости не заходят. Подробности: [docs/ranch-join-snapshot.md](docs/ranch-join-snapshot.md).
+
+Автопроверка без запуска игры:
+
+```bash
+dotnet run --project Tests -c Release
+```
 
 ## v11
 
@@ -78,6 +91,11 @@ Build with .NET SDK 10:
 
 ```bash
 dotnet build Source -c Release
+dotnet run --project Tests -c Release
 ```
 
+The ranch prune is described in [docs/ranch-join-snapshot.md](docs/ranch-join-snapshot.md).
+
 Install the `IsekaiPortalsMultiplayer` folder for the host and every player, after Harmony, Isekai RPG Leveling, Isekai Dungeons, and RimWorld Multiplayer.
+
+[Восстановление подземелий при загрузке мира](docs/pocket-repair-world-loading.md)

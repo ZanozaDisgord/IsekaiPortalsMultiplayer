@@ -5,3 +5,8 @@ Source/obj/
 .vs/
 .idea/
 *.pdb
+**/bin/
+**/obj/
+*.rws
+*.deps.json
+/Assemblies/IsekaiDungeonsMultiplayer.dll

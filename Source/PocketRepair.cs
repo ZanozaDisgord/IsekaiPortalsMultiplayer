@@ -95,13 +95,13 @@ internal static class PocketRepair
 
     static void Restore(bool rearm)
     {
-        if (Current.Game?.Maps == null) return;
+        if (Find.World == null || Current.Game?.Maps == null) return;
 
-        var looseParents = LooseParents();
+        List<PocketMapParent>? looseParents = null;
         foreach (var map in Find.Maps)
         {
-            if (map == null || !NeedsRepair(map)) continue;
-            RepairOne(map, looseParents, rearm);
+            if (map == null || map.Disposed || !NeedsRepair(map, ref looseParents)) continue;
+            RepairOne(map, looseParents ??= LooseParents(), rearm);
         }
     }
 
@@ -198,11 +198,12 @@ internal static class PocketRepair
         Log.Message(Bind.Log + $"Restored tile {tile.tileId} for pocket map={map.uniqueID}.");
     }
 
-    static bool NeedsRepair(Map map)
+    static bool NeedsRepair(Map map, ref List<PocketMapParent>? looseParents)
     {
         if (!map.IsPocketMap) return false;
         if (!IsIsekaiMap(map) && map.Parent != null && !IsStandIn(map, map.Parent)) return false;
-        if (map.Parent == null || IsStandIn(map, map.Parent)) return IsIsekaiMap(map) || HasLooseIsekaiParent();
+        if (map.Parent == null || IsStandIn(map, map.Parent))
+            return IsIsekaiMap(map) || (looseParents ??= LooseParents()).Count > 0;
         return !map.Tile.Valid && IsIsekaiMap(map);
     }
 
@@ -223,11 +224,9 @@ internal static class PocketRepair
         return map != null && parent.GetType() == typeof(PocketMapParent) && HasDungeonComponent(map);
     }
 
-    static bool HasDungeonComponent(Map map) =>
+    internal static bool HasDungeonComponent(Map map) =>
         map.components != null &&
         map.components.Any(c => c?.GetType().FullName == "IsekaiDungeons.DungeonMapComponent");
-
-    static bool HasLooseIsekaiParent() => LooseParents().Count > 0;
 
     static List<PocketMapParent> LooseParents()
     {
@@ -246,17 +245,18 @@ internal static class PocketRepair
         void Consider(PocketMapParent? parent)
         {
             if (parent == null || parent.Destroyed || claimed.Contains(parent) || !seen.Add(parent)) return;
-            if (IsIsekaiParent(parent)) loose.Add(parent);
+            if (IsIsekaiParent(parent) && !DungeonUnload.Stored(parent.ID)) loose.Add(parent);
         }
 
-        if (Find.World?.pocketMaps != null)
+        var world = Find.World;
+        if (world?.pocketMaps != null)
         {
-            foreach (var parent in Find.World.pocketMaps)
+            foreach (var parent in world.pocketMaps)
                 Consider(parent);
         }
-        if (Find.WorldObjects != null)
+        if (world?.worldObjects is { } worldObjects)
         {
-            foreach (var obj in Find.WorldObjects.AllWorldObjects)
+            foreach (var obj in worldObjects.AllWorldObjects)
                 Consider(obj as PocketMapParent);
         }
         return loose;
@@ -356,8 +356,8 @@ internal static class PocketRepair
 
     static PlanetTile TowerTile()
     {
-        if (Find.WorldObjects == null) return PlanetTile.Invalid;
-        foreach (var obj in Find.WorldObjects.AllWorldObjects)
+        if (Find.World?.worldObjects is not { } worldObjects) return PlanetTile.Invalid;
+        foreach (var obj in worldObjects.AllWorldObjects)
         {
             if (obj?.GetType().FullName != "IsekaiDungeons.WorldObject_Tower") continue;
             if (obj.Tile.Valid) return obj.Tile;
@@ -369,8 +369,8 @@ internal static class PocketRepair
     {
         if (parent?.GetType().FullName != "IsekaiDungeons.MultiFloorMapParent") return PlanetTile.Invalid;
         if (Bind.Get(parent, "ownerId") is not int ownerId || ownerId < 0) return PlanetTile.Invalid;
-        if (Find.WorldObjects == null) return PlanetTile.Invalid;
-        foreach (var obj in Find.WorldObjects.AllWorldObjects)
+        if (Find.World?.worldObjects is not { } worldObjects) return PlanetTile.Invalid;
+        foreach (var obj in worldObjects.AllWorldObjects)
         {
             if (obj == null || obj.ID != ownerId) continue;
             if (obj.Tile.Valid) return obj.Tile;
